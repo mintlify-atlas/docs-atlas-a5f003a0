@@ -1,0 +1,85 @@
+{
+  "projectType": "saas",
+  "projectName": "WebHelp MCP Server",
+  "projectDescription": "Transform any public Oxygen WebHelp deployment into a Model Context Protocol server for AI tools",
+  "theme": "palm",
+  "primaryColor": "#2563eb",
+  "lightColor": "#3b82f6",
+  "darkColor": "#1e40af",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/search",
+              "features/fetch",
+              "features/federated-search",
+              "features/semantic-search"
+            ]
+          },
+          {
+            "group": "Integration",
+            "pages": [
+              "integration/claude-desktop",
+              "integration/chatgpt",
+              "integration/cursor",
+              "integration/oxygen-positron"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/vercel",
+              "deployment/configuration",
+              "deployment/security"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "MCP Tools",
+            "pages": [
+              "api/search-tool",
+              "api/fetch-tool"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "api/webhelp-search-client",
+              "api/index-loader",
+              "api/url-encoding"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Transform WebHelp documentation into MCP servers",
+    "Semantic search with index fallback",
+    "Federated search across multiple sites",
+    "HTML to Markdown conversion",
+    "Compatible with multiple AI tools"
+  ],
+  "publicApiSurface": [
+    "search - Query documentation with boolean operators",
+    "fetch - Retrieve document content in Markdown format",
+    "WebHelpSearchClient class",
+    "WebHelpIndexLoader class",
+    "MCP endpoint at /[...site]"
+  ]
+}
