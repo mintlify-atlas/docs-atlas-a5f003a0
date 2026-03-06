@@ -1,80 +1,232 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Connect your AI tools to WebHelp documentation in minutes"
 ---
 
-## Get started in three steps
+This guide shows you how to use WebHelp MCP Server to give AI tools instant access to any public Oxygen WebHelp documentation site.
 
-Get your documentation site running locally and make your first customization.
+## Using the Live Demo
 
-### Step 1: Set up your local environment
+The fastest way to get started is using the hosted demo at [webhelp-mcp.vercel.app](https://webhelp-mcp.vercel.app/).
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+<Steps>
+  <Step title="Choose your WebHelp site">
+    Identify the WebHelp documentation site you want to query. For this example, we'll use the Oxygen XML Editor documentation:
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
+    ```
+    https://www.oxygenxml.com/doc/versions/27.1/ug-editor/
+    ```
     
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
+    Convert the URL to an endpoint path by removing `https://` and the trailing slash:
     
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    ```
+    www.oxygenxml.com/doc/versions/27.1/ug-editor
+    ```
+  </Step>
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+  <Step title="Construct your MCP endpoint">
+    Append your endpoint path to the demo server:
+    
+    ```
+    https://webhelp-mcp.vercel.app/www.oxygenxml.com/doc/versions/27.1/ug-editor
+    ```
+    
+    This URL is your MCP server endpoint that AI tools can connect to.
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Test the endpoint">
+    You can verify the endpoint is working by visiting it in your browser. You should see an MCP server response.
+    
+    <Tip>
+      The server dynamically loads the WebHelp search index on first request, so there may be a brief delay.
+    </Tip>
+  </Step>
+</Steps>
 
-### Step 3: Go live
+## Configure AI Tools
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
+Once you have your MCP endpoint, configure your AI tool to use it.
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Claude Desktop" icon="message-bot" href="/integration/claude-desktop">
+    Add the MCP server to your Claude Desktop configuration
+  </Card>
+  <Card title="ChatGPT" icon="comments" href="/integration/chatgpt">
+    Connect ChatGPT Deep Research to your documentation
+  </Card>
+  <Card title="Cursor" icon="arrow-pointer" href="/integration/cursor">
+    Configure Cursor's AI features with MCP
+  </Card>
+  <Card title="Oxygen AI Positron" icon="atom" href="/integration/oxygen-positron">
+    Use within Oxygen XML Editor's AI assistant
+  </Card>
 </CardGroup>
 
+### Quick Configuration Example
+
+For Claude Desktop, add this to your `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "oxygen-docs": {
+      "url": "https://webhelp-mcp.vercel.app/www.oxygenxml.com/doc/versions/27.1/ug-editor"
+    }
+  }
+}
+```
+
+## Using the MCP Tools
+
+Once connected, your AI tool has access to two powerful tools:
+
+### Search Tool
+
+Search the documentation with semantic search and boolean operators.
+
+<CodeGroup>
+
+```json Request
+{
+  "name": "search",
+  "arguments": {
+    "query": "wsdl"
+  }
+}
+```
+
+```json Response
+[
+  {
+    "id": "0:topics/wsdl-converter.html",
+    "title": "WSDL Converter",
+    "url": "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/topics/wsdl-converter.html"
+  },
+  {
+    "id": "0:topics/xml-schema-diagram-editing-wsdl.html",
+    "title": "Editing WSDL Documents in the Schema Diagram Editor",
+    "url": "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/topics/xml-schema-diagram-editing-wsdl.html"
+  }
+]
+```
+
+</CodeGroup>
+
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Search returns up to 10 results ranked by relevance. The server automatically uses semantic search when available and falls back to index-based search.
 </Note>
+
+### Fetch Tool
+
+Retrieve the complete content of a document by its ID (from search results).
+
+<CodeGroup>
+
+```json Request
+{
+  "name": "fetch",
+  "arguments": {
+    "id": "0:topics/wsdl-converter.html"
+  }
+}
+```
+
+```json Response
+{
+  "id": "0:topics/wsdl-converter.html",
+  "title": "WSDL Converter",
+  "url": "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/topics/wsdl-converter.html",
+  "text": "# WSDL Converter\n\nThe **WSDL Converter** tool allows you to convert between WSDL versions...\n\n## Converting WSDL Documents\n\nTo convert a WSDL document:\n1. Open the document in the editor\n2. Select **Tools** > **WSDL Converter**\n3. Choose your target version..." 
+}
+```
+
+</CodeGroup>
+
+<Tip>
+  The fetch tool automatically converts HTML content to clean Markdown, making it ideal for AI processing and analysis.
+</Tip>
+
+## Federated Search
+
+Query multiple documentation sites simultaneously by encoding multiple URLs.
+
+<Steps>
+  <Step title="Prepare your URLs">
+    List the WebHelp sites you want to search together:
+    
+    ```javascript
+    const sites = [
+      "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/",
+      "https://www.oxygenxml.com/doc/versions/27.1/ug-author/"
+    ];
+    ```
+  </Step>
+
+  <Step title="Encode the URLs">
+    Use the URL encoding utility (available in the source repository):
+    
+    ```javascript
+    import { encodeUrls } from './lib/url-pack';
+    const encoded = encodeUrls(sites);
+    ```
+    
+    The encoding uses zlib compression and base64url encoding to create a compact representation.
+  </Step>
+
+  <Step title="Create federated endpoint">
+    Use the `federated` prefix with your encoded URLs:
+    
+    ```
+    https://webhelp-mcp.vercel.app/federated/{encoded}
+    ```
+    
+    Search results will include documents from all specified sites.
+  </Step>
+</Steps>
+
+## Example Queries
+
+Here are some example queries you can try:
+
+<AccordionGroup>
+  <Accordion title="Find features for a specific use case">
+    **Query**: "XML validation schema"
+    
+    The search tool will find relevant documentation pages about XML validation features.
+  </Accordion>
+
+  <Accordion title="Search with boolean operators">
+    **Query**: "XSLT AND transformation"
+    
+    Boolean operators (AND, OR) help narrow down results to specific topics.
+  </Accordion>
+
+  <Accordion title="Retrieve detailed documentation">
+    1. First search: `{"query": "content completion"}`
+    2. Get the ID from results: `"0:topics/content-completion.html"`
+    3. Fetch full content: `{"id": "0:topics/content-completion.html"}`
+    
+    The fetch tool returns the complete page content in Markdown format.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Deploy Your Own" icon="cloud" href="/deployment/vercel">
+    Host your own instance on Vercel for production use
+  </Card>
+  <Card title="Semantic Search" icon="brain" href="/features/semantic-search">
+    Learn about intelligent search capabilities
+  </Card>
+  <Card title="Search API" icon="magnifying-glass" href="/api/search-tool">
+    Deep dive into the search tool implementation
+  </Card>
+  <Card title="Security" icon="shield" href="/deployment/security">
+    Understand security considerations for self-hosting
+  </Card>
+</CardGroup>
+
+<Warning>
+  The demo server is for testing and development only. For production use, deploy your own instance to ensure reliability and security.
+</Warning>

@@ -1,0 +1,82 @@
+---
+title: "Introduction"
+description: "Transform any public Oxygen WebHelp deployment into a Model Context Protocol server for AI tools"
+---
+
+# WebHelp MCP Server
+
+Transform any public Oxygen WebHelp deployment into a Model Context Protocol server with simplicity.
+
+<Note>
+  Visit the live demo at [webhelp-mcp.vercel.app](https://webhelp-mcp.vercel.app/)
+</Note>
+
+## What is WebHelp MCP Server?
+
+WebHelp MCP Server is a Next.js-based service that creates Model Context Protocol (MCP) servers from Oxygen WebHelp documentation sites. It enables AI tools like Claude Desktop, ChatGPT Deep Research, and Cursor to query and retrieve documentation content seamlessly.
+
+The server dynamically loads WebHelp search indexes and exposes two powerful MCP tools:
+- **search** — Query documentation with semantic search and boolean operators
+- **fetch** — Retrieve complete document content converted to Markdown
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Lightning Fast" icon="bolt">
+    Generate MCP servers instantly for any public WebHelp deployment
+  </Card>
+  <Card title="Semantic Search" icon="magnifying-glass">
+    Intelligent search with automatic fallback to index-based search
+  </Card>
+  <Card title="Federated Search" icon="network-wired">
+    Query multiple documentation sites simultaneously
+  </Card>
+  <Card title="Wide Compatibility" icon="plug">
+    Works with Claude Desktop, ChatGPT, Cursor, Oxygen AI Positron, and more
+  </Card>
+  <Card title="HTML to Markdown" icon="file-lines">
+    Automatically converts WebHelp HTML to clean Markdown for AI consumption
+  </Card>
+  <Card title="Open Source" icon="code-branch">
+    MIT licensed and available on GitHub
+  </Card>
+</CardGroup>
+
+## How It Works
+
+The server uses a Next.js API route at `/[...site]` that:
+
+1. Accepts a WebHelp site URL in the request path
+2. Dynamically loads the site's search index
+3. Exposes MCP `search` and `fetch` tools
+4. Converts HTML content to Markdown for AI processing
+
+All processing happens server-side — no client-side JavaScript required.
+
+## Quick Links
+
+<CardGroup cols={2}>
+  <Card title="Get Started" icon="rocket" href="/quickstart">
+    Set up your first MCP server in minutes
+  </Card>
+  <Card title="Deploy to Vercel" icon="cloud" href="/deployment/vercel">
+    Launch your own instance on Vercel
+  </Card>
+  <Card title="Search Tool" icon="magnifying-glass" href="/api/search-tool">
+    Learn about the search MCP tool
+  </Card>
+  <Card title="Integration Guides" icon="puzzle-piece" href="/integration/claude-desktop">
+    Connect to your favorite AI tools
+  </Card>
+</CardGroup>
+
+## Technology Stack
+
+- **Framework**: Next.js 15 with React 19 and TypeScript
+- **MCP Handler**: `mcp-handler` with custom `WebHelpSearchClient`
+- **Content Processing**: `jsdom` and `turndown` for HTML to Markdown conversion
+- **Search Engine**: Dynamic WebHelp index loader with semantic search support
+
+<Note>
+  WebHelp MCP Server is designed for public documentation sites. See the [Security](/deployment/security) guide for important considerations when hosting your own instance.
+</Note>

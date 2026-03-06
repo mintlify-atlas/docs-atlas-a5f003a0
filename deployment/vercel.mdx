@@ -1,0 +1,200 @@
+---
+title: Deploy to Vercel
+description: Deploy your WebHelp MCP Server to Vercel with this step-by-step guide
+---
+
+## Overview
+
+Vercel provides the simplest deployment option for the WebHelp MCP Server. The project is built with Next.js 15 and requires no additional environment variables or configuration for basic deployment.
+
+## Prerequisites
+
+Before deploying, ensure you have:
+
+- A GitHub account
+- A Vercel account (sign up at [vercel.com](https://vercel.com/))
+- Node.js installed locally for testing
+
+## Deployment Steps
+
+<Steps>
+  <Step title="Fork and Clone the Repository">
+    Fork the repository to your GitHub account and clone it locally:
+    
+    ```bash
+    git clone https://github.com/your-username/webhelp-mcp.git
+    cd webhelp-mcp
+    ```
+  </Step>
+
+  <Step title="Install Dependencies">
+    Install the required npm packages:
+    
+    ```bash
+    npm install
+    ```
+    
+    This installs all dependencies including:
+    - Next.js 15.5.9
+    - Model Context Protocol SDK
+    - mcp-handler for MCP endpoint creation
+    - jsdom and turndown for HTML to Markdown conversion
+  </Step>
+
+  <Step title="Build the Project Locally (Optional)">
+    Test the build process before deploying:
+    
+    ```bash
+    npm run build
+    ```
+    
+    This runs the Next.js build process defined in `package.json`. The build command compiles TypeScript, optimizes assets, and prepares the application for production.
+  </Step>
+
+  <Step title="Push to GitHub">
+    Commit any changes and push to your GitHub repository:
+    
+    ```bash
+    git add .
+    git commit -m "Prepare for Vercel deployment"
+    git push origin main
+    ```
+  </Step>
+
+  <Step title="Import to Vercel">
+    1. Log in to your [Vercel dashboard](https://vercel.com/dashboard)
+    2. Click "Add New..." → "Project"
+    3. Import your GitHub repository
+    4. Vercel will automatically detect the Next.js framework
+    5. **Use the default settings** - no environment variables are required for basic functionality
+    6. Click "Deploy"
+  </Step>
+
+  <Step title="Access Your Server">
+    Once deployed, your server will be available at:
+    
+    ```
+    https://<your-vercel-domain>/<site>
+    ```
+    
+    For example, to access documentation at `docs.example.com`:
+    
+    ```
+    https://your-app.vercel.app/docs.example.com
+    ```
+  </Step>
+</Steps>
+
+## Build Configuration
+
+The project uses standard Next.js build configuration from `package.json`:
+
+```json package.json
+{
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "tsx --test lib/*.test.ts"
+  }
+}
+```
+
+### Build Process
+
+- **`npm run build`**: Compiles the Next.js application for production
+- **`npm run start`**: Starts the production server locally
+- **`npm run dev`**: Runs the development server with hot reloading
+
+## Environment Variables (Optional)
+
+While **no environment variables are required** for basic deployment, you can configure optional proxy settings:
+
+<ParamField path="HTTPS_PROXY" type="string" optional>
+  HTTPS proxy URL for outbound requests. Used when the server needs to access external WebHelp deployments through a corporate proxy.
+  
+  ```bash
+  HTTPS_PROXY=http://proxy.company.com:8080
+  ```
+</ParamField>
+
+<ParamField path="HTTP_PROXY" type="string" optional>
+  HTTP proxy URL for outbound requests (fallback if HTTPS_PROXY is not set).
+  
+  ```bash
+  HTTP_PROXY=http://proxy.company.com:8080
+  ```
+</ParamField>
+
+These proxy settings are used in `lib/webhelp-search-client.ts:119-123` when performing semantic searches:
+
+```typescript lib/webhelp-search-client.ts
+const proxyUrl =
+  process.env.HTTPS_PROXY ||
+  process.env.https_proxy ||
+  process.env.HTTP_PROXY ||
+  process.env.http_proxy;
+```
+
+## Next.js Configuration
+
+The project uses a minimal Next.js configuration in `next.config.ts`:
+
+```typescript next.config.ts
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {};
+
+export default nextConfig;
+```
+
+This default configuration is sufficient for Vercel deployment. All Next.js defaults are used, including:
+- Automatic static optimization
+- Server-side rendering for dynamic routes
+- API route handling for the MCP endpoint
+
+## Verifying Deployment
+
+After deployment, test your MCP server:
+
+1. **Access the endpoint** at `https://your-domain.vercel.app/docs.example.com`
+2. **Configure your AI tool** to use the endpoint URL
+3. **Test the search functionality** by querying documentation
+
+<Info>
+  The live demo is available at [webhelp-mcp.vercel.app](https://webhelp-mcp.vercel.app/) for reference.
+</Info>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Build fails on Vercel">
+    - Ensure all dependencies are listed in `package.json`
+    - Check that TypeScript types are correct
+    - Review Vercel build logs for specific errors
+  </Accordion>
+
+  <Accordion title="Cannot access WebHelp sites">
+    - Verify the target WebHelp deployment is publicly accessible
+    - Check for CORS issues if accessing private documentation
+    - Consider configuring proxy settings if behind a firewall
+  </Accordion>
+
+  <Accordion title="Deployment is slow or times out">
+    - The server fetches and processes WebHelp indexes on-demand
+    - Large documentation sites may take longer to initialize
+    - Consider implementing caching strategies (see Configuration)
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="gear" href="/deployment/configuration">
+    Customize MCP handler options and Next.js settings
+  </Card>
+  
+  <Card title="Security" icon="shield" href="/deployment/security">
+    Review security considerations for production deployments
+  </Card>
+</CardGroup>

@@ -1,0 +1,357 @@
+---
+title: Configuration
+description: Configure your WebHelp MCP Server with environment variables and handler options
+---
+
+## Overview
+
+The WebHelp MCP Server can be customized through environment variables, Next.js configuration, and MCP handler options. This guide covers all available configuration points.
+
+## Environment Variables
+
+While the server works without any environment variables for basic deployments, you can configure proxy settings for corporate environments.
+
+### Proxy Configuration
+
+<ParamField path="HTTPS_PROXY" type="string" optional>
+  Primary HTTPS proxy URL for outbound requests to WebHelp deployments.
+  
+  **Example:**
+  ```bash
+  HTTPS_PROXY=http://proxy.company.com:8080
+  ```
+</ParamField>
+
+<ParamField path="https_proxy" type="string" optional>
+  Alternative lowercase variant of HTTPS_PROXY (fallback).
+</ParamField>
+
+<ParamField path="HTTP_PROXY" type="string" optional>
+  HTTP proxy URL for outbound requests (used if HTTPS_PROXY is not set).
+</ParamField>
+
+<ParamField path="http_proxy" type="string" optional>
+  Alternative lowercase variant of HTTP_PROXY (fallback).
+</ParamField>
+
+### How Proxy Variables Are Used
+
+The proxy configuration is used when the server makes requests to external WebHelp deployments, particularly for semantic search via the Oxygen Feedback service:
+
+```typescript lib/webhelp-search-client.ts
+const proxyUrl =
+  process.env.HTTPS_PROXY ||
+  process.env.https_proxy ||
+  process.env.HTTP_PROXY ||
+  process.env.http_proxy;
+
+const options: any = {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(postData)
+  }
+};
+if (proxyUrl) {
+  options.agent = new HttpsProxyAgent(proxyUrl);
+}
+```
+
+## Next.js Configuration
+
+The server uses a minimal Next.js configuration that can be extended in `next.config.ts`.
+
+### Default Configuration
+
+```typescript next.config.ts
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {};
+
+export default nextConfig;
+```
+
+### Custom Configuration Options
+
+You can extend this configuration to add custom settings:
+
+<CodeGroup>
+```typescript Timeout Configuration
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  // Increase timeout for large documentation sites
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '10mb',
+    },
+  },
+};
+
+export default nextConfig;
+```
+
+```typescript Headers and CORS
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET,POST,DELETE' },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;
+```
+
+```typescript Custom Redirects
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: '/',
+        destination: '/docs.example.com',
+        permanent: false,
+      },
+    ];
+  },
+};
+
+export default nextConfig;
+```
+</CodeGroup>
+
+## MCP Handler Options
+
+The MCP handler is configured in `app/[...site]/route.ts` with several customizable options.
+
+### Current Configuration
+
+```typescript app/[...site]/route.ts
+return createMcpHandler(
+  async (server) => {
+    // Tool definitions...
+  },
+  {
+    capabilities: {
+      tools: {
+        search: {
+          description: searchDescription,
+        },
+        fetch: {
+          description: "Fetch the content of a document by its ID",
+        },
+      },
+    },
+  },
+  {
+    streamableHttpEndpoint: `/${endpoint}`,
+    verboseLogs: true,
+    maxDuration: 60,
+    // disableSse: false,
+  },
+)(req);
+```
+
+### Available Handler Options
+
+<ParamField path="streamableHttpEndpoint" type="string" required>
+  The endpoint path for the MCP server. Dynamically set based on the requested site.
+  
+  **Default:** `/${endpoint}` (e.g., `/docs.example.com`)
+</ParamField>
+
+<ParamField path="verboseLogs" type="boolean" default="true">
+  Enable detailed logging for debugging. Logs include:
+  - Incoming request paths
+  - Tool invocations with parameters
+  - Search and fetch operations
+  
+  **Recommendation:** Set to `false` in production to reduce log volume.
+</ParamField>
+
+<ParamField path="maxDuration" type="number" default="60">
+  Maximum duration in seconds for MCP requests. Important for:
+  - Large documentation sites with extensive search indexes
+  - Network-constrained environments
+  - Rate limiting and resource management
+  
+  **Example:** Increase for very large documentation:
+  ```typescript
+  maxDuration: 120, // 2 minutes
+  ```
+</ParamField>
+
+<ParamField path="disableSse" type="boolean" default="false">
+  Disable Server-Sent Events (SSE) for streaming responses.
+  
+  **Note:** Currently commented out. Enable if you encounter streaming issues:
+  ```typescript
+  disableSse: true,
+  ```
+</ParamField>
+
+## Search Tool Configuration
+
+The search tool can be customized to adjust result limits and behavior:
+
+```typescript app/[...site]/route.ts
+server.tool(
+  "search",
+  searchDescription,
+  {
+    query: z
+      .string()
+      .describe("Search query string (supports boolean operators like AND, OR)"),
+  },
+  async ({ query }) => {
+    const result = await searchClient.search(query);
+    const maxResultsToUse = 10; // Customize this value
+    
+    const topResults = result.results.slice(0, maxResultsToUse);
+    // ...
+  }
+);
+```
+
+<ParamField path="maxResultsToUse" type="number" default="10">
+  Maximum number of search results returned to the AI model.
+  
+  **Considerations:**
+  - More results provide better context but increase token usage
+  - Fewer results reduce costs but may miss relevant content
+  - Adjust based on your documentation size and AI model limits
+</ParamField>
+
+## WebHelp Search Client Options
+
+The `WebHelpSearchClient` is initialized with base URLs for documentation sites:
+
+```typescript app/[...site]/route.ts
+function resolveBaseUrls(site: Array<string>): string[] {
+  if (site[0] === 'federated' && site[1]) {
+    return decodeUrls(site[1]);
+  }
+  const endpoint = site.join('/');
+  return [`https://${endpoint}/`];
+}
+
+const baseUrls = resolveBaseUrls(site);
+const searchClient = new WebHelpSearchClient(baseUrls);
+```
+
+### Federated Search
+
+The server supports federated search across multiple WebHelp deployments:
+
+<Info>
+  Access federated search using the `/federated/{encoded-urls}` endpoint format. URLs are encoded using the `url-pack` utility.
+</Info>
+
+### Semantic Search Configuration
+
+Semantic search via Oxygen Feedback is automatically enabled when available:
+
+```typescript lib/webhelp-search-client.ts
+async semanticSearch(
+  query: string,
+  baseUrl: string,
+  pageSize: number = 10  // Customize page size
+): Promise<SearchResult>
+```
+
+<ParamField path="pageSize" type="number" default="10">
+  Number of results to request from the semantic search API.
+</ParamField>
+
+## Advanced Configuration
+
+### Custom HTML to Markdown Conversion
+
+The Turndown service can be customized in `lib/webhelp-search-client.ts:204-208`:
+
+```typescript
+const turndownService = new TurndownService({
+  headingStyle: 'atx',        // Use # for headings
+  codeBlockStyle: 'fenced',   // Use ``` for code blocks
+  bulletListMarker: '-'       // Use - for lists
+});
+```
+
+### Article Extraction
+
+The server extracts content from `<article>` elements. Customize in `lib/webhelp-search-client.ts:230-241`:
+
+```typescript
+extractArticleElement(htmlContent: string): string {
+  const dom = new JSDOM(htmlContent);
+  const document = dom.window.document;
+  
+  const articleElement = document.querySelector('article');
+  if (articleElement) {
+    return articleElement.outerHTML;
+  }
+  
+  return htmlContent; // Fallback to full HTML
+}
+```
+
+## Example: Production Configuration
+
+Here's a complete example for a production deployment:
+
+<CodeGroup>
+```bash .env (Vercel Environment Variables)
+HTTPS_PROXY=http://corporate-proxy.company.com:8080
+```
+
+```typescript next.config.ts
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET,POST,DELETE' },
+        ],
+      },
+    ];
+  },
+};
+
+export default nextConfig;
+```
+
+```typescript app/[...site]/route.ts (modified options)
+{
+  streamableHttpEndpoint: `/${endpoint}`,
+  verboseLogs: false,        // Disable in production
+  maxDuration: 120,          // Increase for large sites
+  disableSse: false,
+}
+```
+</CodeGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Vercel Deployment" icon="rocket" href="/deployment/vercel">
+    Deploy your configured server to Vercel
+  </Card>
+  
+  <Card title="Security" icon="shield" href="/deployment/security">
+    Secure your production deployment
+  </Card>
+</CardGroup>

@@ -1,0 +1,241 @@
+---
+title: 'search'
+description: 'Search documentation content using query strings with boolean operators'
+---
+
+## Overview
+
+The `search` tool enables you to search through documentation content using text queries. It supports boolean operators (AND, OR) for advanced search capabilities and returns up to 10 most relevant results ranked by relevance score.
+
+The search tool uses two search strategies:
+1. **Semantic search** (when available): Uses Oxygen Feedback service for intelligent, context-aware search
+2. **Index-based search** (fallback): Traditional keyword-based search using pre-built documentation indexes
+
+## Parameters
+
+<ParamField path="query" type="string" required>
+  Search query string. Supports boolean operators for advanced searching:
+  - `AND` - Require all terms (e.g., "XML AND schema")
+  - `OR` - Match any term (e.g., "WSDL OR WADL")
+  - Combine operators for complex queries (e.g., "XML AND (schema OR DTD)")
+</ParamField>
+
+## Response Format
+
+The tool returns a JSON array of search results, with each result containing:
+
+<ResponseField name="id" type="string" required>
+  Unique document identifier in the format `index:relativePath`. This ID is required for the `fetch` tool to retrieve full document content.
+  
+  Examples:
+  - `0:topics/wsdl-converter.html`
+  - `1:reference/api-guide.html`
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Document title extracted from the documentation page.
+</ResponseField>
+
+<ResponseField name="url" type="string" required>
+  Complete URL to the documentation page. Can be used for direct browser access or reference links.
+</ResponseField>
+
+### Success Response
+
+```json
+[
+  {
+    "title": "WSDL Converter",
+    "id": "0:topics/wsdl-converter.html",
+    "url": "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/topics/wsdl-converter.html"
+  },
+  {
+    "title": "Working with WSDL Files",
+    "id": "0:topics/working-with-wsdl.html",
+    "url": "https://www.oxygenxml.com/doc/versions/27.1/ug-editor/topics/working-with-wsdl.html"
+  }
+]
+```
+
+### Error Response
+
+When an error occurs, the tool returns an error message:
+
+```json
+"Search error: Failed to load index: Connection timeout"
+```
+
+Common error scenarios:
+- **Index loading failure**: The documentation index cannot be accessed or downloaded
+- **Search parsing error**: Invalid query syntax or search operation failure
+- **Network errors**: Connection issues or timeout when accessing remote resources
+
+## Usage Examples
+
+<CodeGroup>
+
+```typescript MCP SDK
+import { Client } from '@modelcontextprotocol/sdk/client';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp';
+
+const transport = new StreamableHTTPClientTransport(
+  'http://localhost:3000/www.oxygenxml.com/doc/versions/27.1/ug-editor'
+);
+const client = new Client({ name: 'my-app', version: '1.0.0' });
+await client.connect(transport);
+
+// Simple search
+const response = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'wsdl' } 
+});
+
+const results = JSON.parse(response.content[0].text);
+console.log(`Found ${results.length} results`);
+console.log(`First result: ${results[0].title}`);
+```
+
+```typescript Boolean Operators
+// Search with AND operator
+const xmlSchemaResults = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'XML AND schema' } 
+});
+
+// Search with OR operator
+const apiResults = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'WSDL OR REST' } 
+});
+
+// Complex query
+const complexResults = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'XML AND (validation OR schema)' } 
+});
+```
+
+```typescript Error Handling
+try {
+  const response = await client.callTool({ 
+    name: 'search', 
+    arguments: { query: 'documentation' } 
+  });
+  
+  // Check if response indicates an error
+  if (response.isError) {
+    console.error('Search failed:', response.content[0].text);
+    return;
+  }
+  
+  const results = JSON.parse(response.content[0].text);
+  
+  if (results.length === 0) {
+    console.log('No results found');
+  } else {
+    results.forEach((result, idx) => {
+      console.log(`${idx + 1}. ${result.title}`);
+      console.log(`   URL: ${result.url}`);
+      console.log(`   ID: ${result.id}`);
+    });
+  }
+} catch (error) {
+  console.error('Search request failed:', error.message);
+}
+```
+
+</CodeGroup>
+
+## Real-World Example
+
+Here's a complete example from the test suite showing how to search and then fetch document content:
+
+```typescript
+import { Client } from '@modelcontextprotocol/sdk/client';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp';
+
+const WEBHELP_ENDPOINT = 'www.oxygenxml.com/doc/versions/27.1/ug-editor';
+
+const transport = new StreamableHTTPClientTransport(
+  `http://localhost:3000/${WEBHELP_ENDPOINT}`
+);
+const client = new Client({ name: 'e2e-test-client', version: '1.0.0' });
+await client.connect(transport);
+
+// Search for WSDL-related documentation
+const searchResp = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'wsdl' } 
+});
+
+const searchResults = JSON.parse(searchResp.content[0].text);
+console.log(`Found ${searchResults.length} results`);
+
+// Get the first result
+const first = searchResults[0];
+console.log(`Top result: ${first.title}`);
+console.log(`Document ID: ${first.id}`);
+
+// Fetch full content of the top result
+const fetchResp = await client.callTool({ 
+  name: 'fetch', 
+  arguments: { id: first.id } 
+});
+
+const doc = JSON.parse(fetchResp.content[0].text);
+console.log(`Retrieved document: ${doc.title}`);
+console.log(`Content length: ${doc.text.length} characters`);
+
+await client.close();
+```
+
+## Implementation Details
+
+The search tool is implemented in `app/[...site]/route.ts:37-84`:
+
+<Note>
+  The tool returns a maximum of 10 results to balance comprehensiveness with performance. Results are ranked by relevance score, with the most relevant documents appearing first.
+</Note>
+
+### Search Strategies
+
+1. **Semantic Search** (Single site only):
+   - Attempts to use Oxygen Feedback's AI-powered search
+   - Provides context-aware, intelligent results
+   - Automatically falls back to index search if unavailable
+
+2. **Index-Based Search** (All sites):
+   - Uses pre-built search indexes from WebHelp output
+   - Supports boolean operators (AND, OR)
+   - Works for both single and federated multi-site search
+
+### Federated Search
+
+When searching across multiple documentation sites, results are merged and sorted by relevance score:
+
+```typescript
+const encoded = encodeUrls([
+  'https://www.oxygenxml.com/doc/versions/27.1/ug-editor/',
+  'https://www.oxygenxml.com/doc/versions/27.1/ug-author/'
+]);
+
+const transport = new StreamableHTTPClientTransport(
+  `http://localhost:3000/federated/${encoded}`
+);
+
+const searchResp = await client.callTool({ 
+  name: 'search', 
+  arguments: { query: 'XML' } 
+});
+
+const results = JSON.parse(searchResp.content[0].text);
+// Results include documents from both sites, sorted by relevance
+```
+
+<Tip>
+  Use the `search` tool to discover relevant documentation pages, then use the `fetch` tool with the document ID to retrieve the full content for detailed analysis and citation.
+</Tip>
+
+## Related Tools
+
+- [fetch](/api/fetch-tool) - Retrieve complete document content by ID

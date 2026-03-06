@@ -1,0 +1,290 @@
+---
+title: "Search Tool"
+description: "Query WebHelp documentation with semantic and index-based search"
+---
+
+# Search Tool
+
+The `search` tool enables AI assistants to query WebHelp documentation sites efficiently. It automatically chooses between semantic search (when available) and index-based search to deliver the most relevant results.
+
+## How It Works
+
+When you invoke the search tool, the server:
+
+1. Attempts semantic search first (for single-site queries)
+2. Falls back to index-based search if semantic search is unavailable
+3. Returns up to 10 results sorted by relevance score
+4. Provides document IDs that can be used with the [fetch tool](/features/fetch)
+
+<Note>
+  For federated search across multiple sites, see [Federated Search](/features/federated-search).
+</Note>
+
+## Search Strategies
+
+The WebHelp MCP Server uses two complementary search approaches:
+
+### Semantic Search
+
+For single-site queries, the server first attempts semantic search using Oxygen Feedback's AI-powered search service. This provides natural language understanding and ranks results by semantic relevance.
+
+```typescript
+// From webhelp-search-client.ts:95-99
+async semanticSearch(
+  query: string,
+  baseUrl: string,
+  pageSize: number = 10
+): Promise<SearchResult>
+```
+
+Semantic search:
+- Extracts the deployment token from the WebHelp site
+- Queries the Oxygen Feedback API at `feedback.oxygenxml.com`
+- Returns results with relevance scores
+- Falls back gracefully if unavailable
+
+### Index-Based Search
+
+When semantic search isn't available or for multi-site queries, the server uses the WebHelp search index directly:
+
+```typescript
+// From webhelp-search-client.ts:56-83
+for (const url of urls) {
+  await this.loadIndex(url);
+  this.indexLoader.performSearch(query, function (r: any) {
+    result = r;
+  });
+  const formatted = this.formatSearchResult(result, url, idx);
+  mergedResults.push(...formatted.results);
+}
+mergedResults.sort((a, b) => b.score - a.score);
+```
+
+Index-based search:
+- Downloads the WebHelp search index files (`index-1.js`, `index-2.js`, etc.)
+- Loads stopwords and file metadata
+- Executes the WebHelp search engine (`nwSearchFnt.js`)
+- Supports boolean operators (AND, OR)
+
+## Usage Example
+
+Here's how the search tool is defined in the MCP server:
+
+```typescript
+// From app/[...site]/route.ts:37-84
+server.tool(
+  "search",
+  searchDescription,
+  {
+    query: z
+      .string()
+      .describe("Search query string (supports boolean operators like AND, OR)"),
+  },
+  async ({ query }) => {
+    const result = await searchClient.search(query);
+    const maxResultsToUse = 10;
+
+    if (result.error) {
+      return {
+        content: [{
+          type: "text",
+          text: `Search error: ${result.error}`
+        }],
+        isError: true
+      };
+    }
+
+    const topResults = result.results.slice(0, maxResultsToUse);
+    const results = topResults.map((doc: any) => ({
+      title: doc.title,
+      id: doc.id,
+      url: doc.url
+    }));
+    return {
+      content: [{
+        type: "text",
+        text: JSON.stringify(results)
+      }]
+    };
+  }
+);
+```
+
+## Parameters
+
+<ParamField path="query" type="string" required>
+  Search query string. Supports boolean operators like `AND` and `OR` for index-based search.
+</ParamField>
+
+## Return Value
+
+The search tool returns a JSON array of results:
+
+```json
+[
+  {
+    "title": "Getting Started with WebHelp",
+    "id": "0:topics/getting-started.html",
+    "url": "https://example.com/docs/topics/getting-started.html"
+  },
+  {
+    "title": "Advanced Configuration",
+    "id": "0:topics/configuration.html",
+    "url": "https://example.com/docs/topics/configuration.html"
+  }
+]
+```
+
+### Result Fields
+
+- **title** — The document title extracted from the search index
+- **id** — Composite identifier in format `index:path` (used for fetching)
+- **url** — Full URL to the document
+
+<Tip>
+  The `id` field is crucial — pass it to the [fetch tool](/features/fetch) to retrieve the full document content.
+</Tip>
+
+## Real-World Examples
+
+### Searching DITA Documentation
+
+```bash
+# Claude Desktop example
+Search for "publishing output" in DITA OT docs
+```
+
+MCP server configuration:
+```json
+{
+  "mcpServers": {
+    "dita-ot-docs": {
+      "url": "https://webhelp-mcp.vercel.app/www.dita-ot.org/dev"
+    }
+  }
+}
+```
+
+### Searching Oxygen XML Documentation
+
+```bash
+# Search for "transformation scenarios"
+```
+
+MCP server configuration:
+```json
+{
+  "mcpServers": {
+    "oxygen-docs": {
+      "url": "https://webhelp-mcp.vercel.app/www.oxygenxml.com/doc/versions/26.1/ug-editor"
+    }
+  }
+}
+```
+
+## Query Tips
+
+<CardGroup cols={2}>
+  <Card title="Use Specific Terms" icon="magnifying-glass">
+    "DITA map validation" works better than "checking maps"
+  </Card>
+  <Card title="Boolean Operators" icon="plus">
+    "publishing AND PDF" to require both terms (index search only)
+  </Card>
+  <Card title="Natural Language" icon="message">
+    "How do I publish output?" works well with semantic search
+  </Card>
+  <Card title="Short Queries" icon="text">
+    2-5 word queries typically yield better results
+  </Card>
+</CardGroup>
+
+## Error Handling
+
+The search tool handles various error scenarios:
+
+### Index Load Failure
+
+```json
+{
+  "error": "Failed to load index: HTTP 404: Not Found",
+  "results": []
+}
+```
+
+<Warning>
+  This typically means the WebHelp site doesn't exist or the search index files aren't accessible.
+</Warning>
+
+### Search Engine Error
+
+```json
+{
+  "error": "Search error: Cannot read property 'w' of undefined",
+  "results": []
+}
+```
+
+<Note>
+  Search errors usually indicate malformed or incomplete search indexes. Try fetching the index files directly to diagnose.
+</Note>
+
+## Performance Considerations
+
+### Index Loading
+
+The first search request for a site loads the entire search index:
+
+```typescript
+// From webhelp-index-loader.ts:328-354
+async loadIndex(baseUrl: string): Promise<void> {
+  const searchUrl = `${baseUrl.replace(/\/$/, '')}/oxygen-webhelp/app/search`;
+  
+  // Download all files
+  const nwSearchFntJs = await this.downloadSearchEngine(searchUrl);
+  const indexParts = await this.downloadIndexParts(searchUrl);
+  const metadataFiles = await this.downloadMetadataFiles(searchUrl);
+  
+  // Process and initialize
+  this.processStopwords(metadataFiles.stopwords);
+  this.processFileInfoList(metadataFiles.htmlFileInfoList);
+  this.processIndexParts(indexParts);
+  this.initializeSearchEngine(nwSearchFntJs);
+}
+```
+
+**Index files loaded:**
+- `nwSearchFnt.js` — Search engine code
+- `index-1.js` through `index-N.js` — Word indexes
+- `stopwords.js` — Stop words list
+- `htmlFileInfoList.js` — File metadata
+
+<Tip>
+  Index loading is cached per deployment. Subsequent searches are much faster.
+</Tip>
+
+### Result Limits
+
+The server returns a maximum of 10 results to keep responses fast and manageable:
+
+```typescript
+const maxResultsToUse = 10;
+const topResults = result.results.slice(0, maxResultsToUse);
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Fetch Documents" icon="file-arrow-down" href="/features/fetch">
+    Retrieve full content after searching
+  </Card>
+  <Card title="Federated Search" icon="network-wired" href="/features/federated-search">
+    Search multiple sites simultaneously
+  </Card>
+  <Card title="Semantic Search" icon="brain" href="/features/semantic-search">
+    Deep dive into AI-powered search
+  </Card>
+  <Card title="Integration Guide" icon="plug" href="/integration/claude-desktop">
+    Connect to AI tools
+  </Card>
+</CardGroup>

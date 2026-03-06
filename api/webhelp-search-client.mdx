@@ -1,0 +1,461 @@
+---
+title: 'WebHelpSearchClient'
+description: 'Main search client for querying Oxygen WebHelp documentation sites'
+---
+
+## Overview
+
+The `WebHelpSearchClient` class is the primary interface for searching Oxygen WebHelp documentation. It provides a unified search experience that intelligently combines two search strategies:
+
+1. **Semantic Search** - Uses the Oxygen Feedback service for AI-powered semantic search
+2. **Index Search** - Falls back to traditional keyword-based search using the WebHelp search index
+
+<Note>
+  The client automatically handles multiple documentation sites, merging results and ranking them by relevance score.
+</Note>
+
+## Architecture
+
+The `WebHelpSearchClient` is built on several key components:
+
+- **WebHelpIndexLoader** - Loads and manages the search index from WebHelp sites
+- **Turndown** - Converts HTML content to Markdown format
+- **JSDOM** - Parses HTML to extract article content
+- **Proxy Support** - Automatically detects and uses HTTP/HTTPS proxy settings
+
+## Class Interface
+
+```typescript
+export class WebHelpSearchClient {
+  constructor(baseUrls: string | string[] = [])
+  
+  async loadIndex(baseUrl: string): Promise<void>
+  async search(query: string): Promise<SearchResult>
+  async semanticSearch(query: string, baseUrl: string, pageSize?: number): Promise<SearchResult>
+  async fetchDocumentContent(documentId: string): Promise<Document>
+  
+  private formatSearchResult(searchResult: any, baseUrl: string, index: number): SearchResult
+  private resolveDocumentUrl(documentId: string): string
+  extractArticleElement(htmlContent: string): string
+}
+```
+
+### Types
+
+<CodeGroup>
+
+```typescript SearchResult
+export interface SearchResult {
+  error?: string;
+  results: Array<{
+    id: string;
+    title: string;
+    url: string;
+    score: number;
+  }>;
+}
+```
+
+```typescript Document
+interface Document {
+  id: string;
+  title: string;
+  text: string;        // Markdown content
+  url: string;
+  metadata?: any;
+}
+```
+
+</CodeGroup>
+
+## Constructor
+
+<ParamField path="baseUrls" type="string | string[]" required>
+  The base URL(s) of the WebHelp documentation site(s). Can be a single URL string or an array of URLs for multi-site search.
+</ParamField>
+
+```typescript
+const client = new WebHelpSearchClient('https://docs.example.com');
+
+// Multiple sites
+const multiClient = new WebHelpSearchClient([
+  'https://docs.example.com/v1',
+  'https://docs.example.com/v2'
+]);
+```
+
+<Note>
+  The constructor will throw an error if no base URL is provided. At least one URL is required for the search client to function.
+</Note>
+
+## Methods
+
+### search()
+
+Performs an intelligent search that tries semantic search first (for single sites), then falls back to index-based search.
+
+<ParamField path="query" type="string" required>
+  The search query string
+</ParamField>
+
+<ResponseField name="SearchResult" type="object">
+  Contains search results sorted by relevance score (descending)
+  
+  <ResponseField name="error" type="string">
+    Error message if the search failed
+  </ResponseField>
+  
+  <ResponseField name="results" type="array">
+    Array of search results
+    
+    <ResponseField name="id" type="string">
+      Document identifier in format `index:path` (e.g., `0:/topics/intro.html`)
+    </ResponseField>
+    
+    <ResponseField name="title" type="string">
+      Page title
+    </ResponseField>
+    
+    <ResponseField name="url" type="string">
+      Full URL to the page
+    </ResponseField>
+    
+    <ResponseField name="score" type="number">
+      Relevance score (higher is better)
+    </ResponseField>
+  </ResponseField>
+</ResponseField>
+
+```typescript
+const results = await client.search('authentication');
+
+if (results.error) {
+  console.error('Search failed:', results.error);
+} else {
+  results.results.forEach(result => {
+    console.log(`${result.title} (score: ${result.score})`);
+    console.log(`  ${result.url}`);
+  });
+}
+```
+
+<Tip>
+  The search method automatically merges results from multiple documentation sites and sorts them by relevance score.
+</Tip>
+
+### semanticSearch()
+
+Performs AI-powered semantic search using the Oxygen Feedback service. This requires the documentation site to have the Oxygen Feedback integration enabled.
+
+<ParamField path="query" type="string" required>
+  The search query string
+</ParamField>
+
+<ParamField path="baseUrl" type="string" required>
+  The base URL of the documentation site
+</ParamField>
+
+<ParamField path="pageSize" type="number" default="10">
+  Maximum number of results to return
+</ParamField>
+
+```typescript
+const results = await client.semanticSearch(
+  'how to configure authentication',
+  'https://docs.example.com',
+  5
+);
+```
+
+#### How It Works
+
+1. Downloads the main page and extracts the Oxygen Feedback deployment token
+2. Sends a POST request to the Oxygen Feedback API with the query
+3. Parses and formats the semantic search results
+4. Returns results with relevance scores
+
+<Note>
+  Semantic search respects proxy settings from environment variables: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, or `http_proxy`.
+</Note>
+
+### fetchDocumentContent()
+
+Retrieves the full content of a documentation page, converted to Markdown format.
+
+<ParamField path="documentId" type="string" required>
+  The document ID from a search result (format: `index:path`)
+</ParamField>
+
+<ResponseField name="Document" type="object">
+  <ResponseField name="id" type="string">
+    The document identifier
+  </ResponseField>
+  
+  <ResponseField name="title" type="string">
+    Page title extracted from HTML
+  </ResponseField>
+  
+  <ResponseField name="text" type="string">
+    Page content converted to Markdown
+  </ResponseField>
+  
+  <ResponseField name="url" type="string">
+    Full URL to the page
+  </ResponseField>
+  
+  <ResponseField name="metadata" type="any">
+    Optional metadata about the document
+  </ResponseField>
+</ResponseField>
+
+```typescript
+const searchResults = await client.search('installation');
+if (searchResults.results.length > 0) {
+  const doc = await client.fetchDocumentContent(searchResults.results[0].id);
+  
+  console.log(`# ${doc.title}\n`);
+  console.log(doc.text);
+}
+```
+
+#### Content Processing
+
+The method performs several transformations:
+
+1. Downloads the HTML page
+2. Extracts only the `<article>` element (if present)
+3. Converts HTML to Markdown using Turndown
+4. Extracts the page title
+
+<Tip>
+  By extracting only the article element, the method excludes navigation, headers, footers, and other non-content elements, providing clean documentation content.
+</Tip>
+
+### loadIndex()
+
+Explicitly loads the search index for a specific base URL. This is called automatically by `search()`, but can be called manually for preloading.
+
+<ParamField path="baseUrl" type="string" required>
+  The base URL of the documentation site
+</ParamField>
+
+```typescript
+// Preload index before searching
+await client.loadIndex('https://docs.example.com');
+const results = await client.search('query');
+```
+
+### extractArticleElement()
+
+Extracts the main article content from HTML, removing navigation and other UI elements.
+
+<ParamField path="htmlContent" type="string" required>
+  The full HTML content of the page
+</ParamField>
+
+```typescript
+const html = await downloadFile('https://docs.example.com/page.html');
+const articleHtml = client.extractArticleElement(html);
+```
+
+## Implementation Details
+
+### Search Strategy
+
+The `search()` method implements an intelligent fallback strategy:
+
+```typescript Source: webhelp-search-client.ts:40-88
+async search(query: string): Promise<SearchResult> {
+  // For single sites, try semantic search first
+  if (urls.length === 1) {
+    try {
+      const semantic = await this.semanticSearch(query, urls[0]);
+      if (!semantic.error && semantic.results.length > 0) {
+        return semantic;
+      }
+    } catch (e) {
+      // Fall back to index search
+    }
+  }
+
+  // Load and search all indexes
+  const mergedResults = [];
+  for (const url of urls) {
+    await this.loadIndex(url);
+    const result = this.indexLoader.performSearch(query, callback);
+    mergedResults.push(...result);
+  }
+
+  // Sort by relevance score
+  mergedResults.sort((a, b) => b.score - a.score);
+  return { results: mergedResults };
+}
+```
+
+<Note>
+  Semantic search is only attempted for single-site queries. Multi-site queries always use index-based search.
+</Note>
+
+### Document ID Format
+
+Document IDs use a special format to support multiple documentation sites:
+
+```
+index:path
+```
+
+- **index** - The zero-based index of the base URL in the constructor array
+- **path** - The relative path to the document (e.g., `/topics/intro.html`)
+
+Examples:
+- `0:/topics/intro.html` - First site, intro page
+- `1:/api/reference.html` - Second site, reference page
+
+### Markdown Conversion
+
+The Turndown service is configured with sensible defaults:
+
+```typescript
+const turndownService = new TurndownService({
+  headingStyle: 'atx',          // Use # for headings
+  codeBlockStyle: 'fenced',     // Use ``` for code blocks
+  bulletListMarker: '-'         // Use - for lists
+});
+```
+
+## Usage Examples
+
+### Basic Search
+
+```typescript
+import { WebHelpSearchClient } from './webhelp-search-client';
+
+const client = new WebHelpSearchClient('https://docs.example.com');
+
+// Search for documentation
+const results = await client.search('authentication');
+
+if (!results.error) {
+  console.log(`Found ${results.results.length} results`);
+  for (const result of results.results) {
+    console.log(`${result.title} - ${result.url}`);
+  }
+}
+```
+
+### Multi-Site Search
+
+```typescript
+const client = new WebHelpSearchClient([
+  'https://docs.example.com/v1',
+  'https://docs.example.com/v2',
+  'https://docs.example.com/v3'
+]);
+
+// Search across all versions
+const results = await client.search('deprecated features');
+
+// Results are merged and sorted by relevance
+for (const result of results.results) {
+  console.log(`[${result.id.split(':')[0]}] ${result.title}`);
+}
+```
+
+### Fetch Full Content
+
+```typescript
+const searchResults = await client.search('getting started');
+
+if (searchResults.results.length > 0) {
+  // Get the most relevant result
+  const topResult = searchResults.results[0];
+  
+  // Fetch full content as Markdown
+  const doc = await client.fetchDocumentContent(topResult.id);
+  
+  console.log(`# ${doc.title}\n`);
+  console.log(doc.text);
+  console.log(`\nSource: ${doc.url}`);
+}
+```
+
+### Using Semantic Search Directly
+
+```typescript
+const client = new WebHelpSearchClient('https://docs.example.com');
+
+// Use semantic search for better results on conceptual queries
+const results = await client.semanticSearch(
+  'how do I set up user authentication with OAuth2',
+  'https://docs.example.com',
+  5
+);
+
+if (results.error) {
+  console.log('Semantic search not available, falling back to index search');
+  const fallbackResults = await client.search('OAuth2 authentication');
+}
+```
+
+### Error Handling
+
+```typescript
+try {
+  const client = new WebHelpSearchClient('https://docs.example.com');
+  const results = await client.search('query');
+  
+  if (results.error) {
+    console.error('Search error:', results.error);
+    return;
+  }
+  
+  if (results.results.length === 0) {
+    console.log('No results found');
+    return;
+  }
+  
+  // Process results
+  for (const result of results.results) {
+    console.log(result.title);
+  }
+} catch (error) {
+  console.error('Client error:', error.message);
+}
+```
+
+## Design Decisions
+
+### Why Two Search Strategies?
+
+The client implements both semantic and index-based search for optimal results:
+
+- **Semantic Search** provides better results for natural language queries and conceptual questions
+- **Index Search** is more reliable for keyword-based queries and works without external dependencies
+- **Automatic Fallback** ensures search always works, even if semantic search is unavailable
+
+### Multi-Site Support
+
+Supporting multiple documentation sites in a single client enables:
+
+- **Version Search** - Search across multiple versions of documentation
+- **Product Search** - Search across related products
+- **Unified Results** - Merge and rank results from all sites
+
+### Markdown Conversion
+
+Converting HTML to Markdown provides:
+
+- **Clean Content** - Removes styling and non-content elements
+- **LLM-Friendly** - Ideal format for language model consumption
+- **Portable** - Easy to process, display, and store
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="IndexLoader" icon="database" href="/api/index-loader">
+    Learn about the index loading mechanism
+  </Card>
+  <Card title="URL Encoding" icon="link" href="/api/url-encoding">
+    Understand URL compression utilities
+  </Card>
+</CardGroup>
